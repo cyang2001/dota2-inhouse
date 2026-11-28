@@ -1,6 +1,6 @@
 import { element, heroes, heroLabel, matches, node, portrait } from './dom.js';
 
-import { patchMatches, recordedPatch } from './patches.js';
+import { patchMatches, recordedVersion } from './patches.js';
 
 const pageSize = 20;
 const form = element('match-filters');
@@ -46,7 +46,7 @@ function render() {
   items.replaceChildren(...filtered.slice(page * pageSize, (page + 1) * pageSize).map((match) => {
     const row = node('tr');
     const date = `${match.playedDate ?? match.savedDate}${match.playedDate ? '' : '（存档）'}`;
-    const link = node('a', '', `${date} · ${recordedPatch(match) ?? '版本待确认'}`);
+    const link = node('a', '', `${date} · ${recordedVersion(match) ?? '版本待确认'}`);
     link.href = `#match/${match.matchId}`;
     link.setAttribute('aria-label', `${date} · ${winnerLabel(match)} · 比赛 ${match.matchId}`);
     const lineup = node('div', 'lineup');

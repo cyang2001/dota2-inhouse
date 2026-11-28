@@ -4,7 +4,7 @@ import { showProfile } from './profile.js';
 import { mountWardMap } from './ward-map.js';
 import { mountMatchAnalysis } from './match-analysis.js';
 import { renderMatchNavigation } from './match-navigation.js';
-import { patchKey, patchMatches, recordedPatch } from './patches.js';
+import { patchKey, patchMatches, recordedVersion } from './patches.js';
 import { durationLabel, winnerLabel, setDirectoryPatch } from './match-directory.js';
 
 const categories = { inhouse: '私人房间', ranked: '天梯', weekend: '周末联赛', casual: '普通匹配', unknown: '类型待确认' };
@@ -194,7 +194,7 @@ function route() {
   renderMatchNavigation(details ? current : null, query);
   element('heading').textContent = playerId ? '玩家主页' : analytical ? '数据分析' : selection ? '比赛详情'
     : matchList ? '比赛' : playerList ? '玩家' : '内战战绩';
-  element('subtitle').textContent = details ? `${matchDate(current)} · 5 对 5 · ${recordedPatch(current) ?? '版本待确认'}` : overview
+  element('subtitle').textContent = details ? `${matchDate(current)} · 5 对 5 · ${recordedVersion(current) ?? '版本待确认'}` : overview
     ? `${scopedMatches.length} 局已验证内战` : '';
   element('match-code').textContent = current && (details || overview) ? `比赛 ID  ${current.matchId}` : '';
   for (const key of ['overview', 'match', 'players', 'analytics']) element(`nav-${key}`).removeAttribute('aria-current');

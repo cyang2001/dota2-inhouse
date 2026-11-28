@@ -13,7 +13,7 @@ class ReplayPatchTest(unittest.TestCase):
     def test_replay_header_selects_map_patch(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / 'test.dem'
-            for build, expected in ((6979, '7.42'), (6980, None)):
+            for build, expected in ((6978, '7.42'), (6989, '7.42'), (6995, '7.42a'), (6997, '7.42a'), (6998, None)):
                 header = CDemoFileHeader(demo_file_stamp='PBDEMS2', game_directory=f'/opt/srcds/dota/dota_v{build}/dota').SerializeToString()
                 path.write_bytes(b'PBDEMS2\0' + bytes(8) + bytes([DEM_FileHeader, 0, len(header)]) + header)
                 self.assertEqual(replay_patch(path, datetime(2026, 11, 19)), expected)

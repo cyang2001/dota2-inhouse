@@ -6,10 +6,19 @@ export const mapSources = {
   '7.42': '/maps/dota-742.png',
 };
 
-export function recordedPatch(match) {
-  if (patches.includes(match.patch)) return match.patch;
+export function mapFamily(version) {
+  const major = typeof version === 'string' && /^(\d+\.\d+)[a-z]?$/.exec(version)?.[1];
+  return patches.includes(major) ? major : null;
+}
+
+export function recordedVersion(match) {
+  if (match.patch != null) return mapFamily(match.patch) ? match.patch : null;
   // Legacy records were created before patch metadata was stored. Use the replay date only.
   return match.playedDate >= legacyPatchStart && match.playedDate < legacyPatchEnd ? '7.41' : null;
+}
+
+export function recordedPatch(match) {
+  return mapFamily(recordedVersion(match));
 }
 
 export function patchMatches(matches, patch) {

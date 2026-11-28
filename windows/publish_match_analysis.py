@@ -5,13 +5,14 @@ from urllib.request import Request, build_opener
 
 from dota_inhouse.config import SCHEMA_VERSION
 from dota_inhouse.analysis.spatial import map_position
+from dota_inhouse.parser.patches import map_family
 
 from upload_replays import RejectRedirects
 
 
 def report_patch(match):
     if match.get('patch'):
-        return match['patch']
+        return map_family(match['patch'])
     date = match['played_date']
     return '7.41' if date and '2026-03-25' <= date < '2026-11-18' else None
 

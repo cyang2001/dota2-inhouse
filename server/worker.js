@@ -1,4 +1,4 @@
-import { mapSources, patches } from './public/app/patches.js';
+import { mapFamily, mapSources } from './public/app/patches.js';
 import { json, sameSecret, viewerPassword } from './src/http/request.js';
 import { analytics, leagueWards, playerHeroes, playerProfile, serveHome, upload, wardEvents } from './src/http/site.js';
 import { discordInteraction } from './src/integrations/discord.js';
@@ -8,7 +8,8 @@ import { getMatchAnalysis, uploadMatchAnalysis } from './src/http/match-analysis
 export default {
   async fetch(request, env) {
     const { pathname: path, searchParams } = new URL(request.url);
-    const patch = searchParams.get('patch');
+    const version = searchParams.get('patch');
+    const patch = mapFamily(version);
     const analysisRoute = /^\/api\/matches\/([1-9]\d{0,19})\/analysis$/.exec(path);
     if (analysisRoute && request.method === 'POST') return uploadMatchAnalysis(request, env, analysisRoute[1]);
     if (path === '/discord/interactions' && request.method === 'POST') return discordInteraction(request, env);
@@ -23,7 +24,7 @@ export default {
     if ((/^\/app\/[a-z-]+\.js$/.test(path) || Object.values(mapSources).includes(path)) && (request.method === 'GET' || request.method === 'HEAD')) {
       return env.ASSETS.fetch(request);
     }
-    if (patch !== null && !patches.includes(patch)) return json(400, { error: 'Unsupported patch' });
+    if (version !== null && patch === null) return json(400, { error: 'Unsupported patch' });
     const playerRoute = /^\/api\/players\/([a-f0-9]{32})(\/heroes)?$/.exec(path);
     if (playerRoute && request.method === 'GET') {
       return playerRoute[2] ? playerHeroes(env.DB, playerRoute[1], patch) : playerProfile(env.DB, playerRoute[1], patch);

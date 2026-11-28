@@ -23,7 +23,9 @@ export async function insertSpatialMatch(db, match, spatial) {
 }
 
 const versionWhere = `(CASE WHEN json_extract(verified.summary, '$.patch') IS NOT NULL
-  THEN json_extract(verified.summary, '$.patch')
+  THEN CASE WHEN substr(json_extract(verified.summary, '$.patch'), -1) GLOB '[a-z]'
+    THEN substr(json_extract(verified.summary, '$.patch'), 1, length(json_extract(verified.summary, '$.patch')) - 1)
+    ELSE json_extract(verified.summary, '$.patch') END
   WHEN json_extract(verified.summary, '$.playedDate') >= '${legacyPatchStart}'
     AND json_extract(verified.summary, '$.playedDate') < '${legacyPatchEnd}' THEN '7.41' END) = ?`;
 
