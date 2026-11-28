@@ -36,7 +36,11 @@ def import_file(db, path, signature, identity_key, analytics_dir=None):
     info = read_file_info(path)
     match_id = info.match_id
     if not match_id:
-        raise ValueError("Replay has no match ID")
+        if signature != fingerprint(path):
+            raise ValueError("Replay changed while it was being read")
+        with db:
+            db.execute("INSERT OR REPLACE INTO checked_files(path, size, modified) VALUES (?, ?, ?)", source)
+        return "skipped (replay has no match ID)"
     existing = db.execute("SELECT 1 FROM matches WHERE id = ?", (str(match_id),)).fetchone()
     match = None
     parsed = None
