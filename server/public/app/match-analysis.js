@@ -1,4 +1,4 @@
-import { element, heroLabel, node, playerName } from './dom.js';
+import { element, heroLabel, node, playerName, matchEndpoint, workbenchId } from './dom.js';
 import { mapSources, recordedPatch } from './patches.js';
 import { matchNames } from './match-names.js';
 import { mountWardMap } from './ward-map.js';
@@ -189,6 +189,10 @@ function render(root, key, match, data, names) {
           combat.hero_healing, rate(combat.kill_participation), rate(combat.fight_participation)];
       }));
   } else if (key === 'benchmarks') {
+    if (workbenchId) {
+      root.append(node('p', 'panel-meta', '内战基准基于内战历史，只在内战对局中计算。'));
+      return;
+    }
     root.append(node('p', 'panel-meta', '和此前日期的内战中同英雄的 GPM／XPM 对比。样本不足时显示实际样本数。'));
     table(root, ['玩家', 'GPM 均值', 'GPM 百分位', 'GPM 样本', 'XPM 均值', 'XPM 百分位', 'XPM 样本'],
       roster.map(({ id }) => {
@@ -257,7 +261,7 @@ function render(root, key, match, data, names) {
         for (const id of fight.players) {
           if (people.get(id)?.team !== side) continue;
           const link = player(id);
-          link.href += `?fromMatch=${match.matchId}&fromView=fights`;
+          if (link instanceof HTMLAnchorElement) link.href += `?fromMatch=${match.matchId}&fromView=fights`;
           link.append(document.createTextNode(` · ${heroLabel(people.get(id))}`));
           team.append(link);
         }
@@ -343,7 +347,7 @@ export async function mountMatchAnalysis(match, params) {
   panel.replaceChildren(node('p', 'panel-meta', '正在读取本局分析…'));
   try {
     if (!requests.has(match.matchId)) {
-      requests.set(match.matchId, fetch(`/api/matches/${match.matchId}/analysis`).then(response => {
+      requests.set(match.matchId, fetch(matchEndpoint(match.matchId, 'analysis')).then(response => {
         if (response.status === 404) return null;
         if (!response.ok) throw new Error('Analysis unavailable');
         return response.json();

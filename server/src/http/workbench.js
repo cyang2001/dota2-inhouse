@@ -1,3 +1,5 @@
+import { wardMapScale } from '../domain/spatial.js';
+import { validAnalysis } from './match-analysis.js';
 import { json, readBytes, sameSecret } from './request.js';
 
 const partSize = 16 * 1024 * 1024;
@@ -37,6 +39,13 @@ export async function cleanWorkbench(env) {
   for (const job of timedOut.results) await clearFiles(env, job);
 }
 
+export async function readWorkbenchReport(env, id) {
+  const row = await env.WORKBENCH_DB.prepare("SELECT report FROM replay_jobs WHERE id = ? AND expires_at > ? AND status = 'complete'")
+    .bind(id, now()).first();
+  const report = row?.report && JSON.parse(row.report);
+  return report?.match && report.analysis ? report : null;
+}
+
 async function input(request, max) {
   return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await readBytes(request, max)));
 }
@@ -49,7 +58,7 @@ export async function workbench(request, env, path) {
   if (method !== 'GET' && request.headers.get('X-Workbench') !== '1') return json(403, { error: '无效上传请求。' });
   if (path === '/api/workbench/jobs') {
     if (method === 'GET') {
-      const rows = await db.prepare('SELECT id, name, bytes, status, created_at, expires_at, error FROM replay_jobs WHERE expires_at > ? ORDER BY created_at DESC LIMIT 50')
+      const rows = await db.prepare("SELECT id, name, bytes, status, created_at, expires_at, error, json_type(report, '$.match') IS 'object' AS detail FROM replay_jobs WHERE expires_at > ? ORDER BY created_at DESC LIMIT 50")
         .bind(time).all();
       return json(200, { jobs: rows.results });
     }
@@ -71,13 +80,23 @@ export async function workbench(request, env, path) {
     }
   }
 
+  const detail = /^\/api\/workbench\/jobs\/([0-9a-f-]{36})\/(analysis|wards)$/.exec(path);
+  if (method === 'GET' && detail) {
+    const report = await readWorkbenchReport(env, detail[1]);
+    if (!report) return json(404, { error: '报告已过期或不存在。' });
+    return json(200, detail[2] === 'analysis' ? report.analysis : {
+      coordinateScale: wardMapScale,
+      matches: [{ matchId: report.match.matchId, events: report.wardEvents }],
+    });
+  }
+
   const route = /^\/api\/workbench\/jobs\/([0-9a-f-]{36})(?:\/(parts\/(\d{1,2})|submit))?$/.exec(path);
   if (!route) return json(404, { error: '找不到分析任务。' });
   const [, id, action, indexText] = route;
   const job = await db.prepare('SELECT * FROM replay_jobs WHERE id = ? AND expires_at > ?').bind(id, time).first();
   if (!job) return json(404, { error: '报告已过期或不存在。' });
   if (!action && method === 'GET') return json(200, {
-    ...publicJob(job), report: job.report ? JSON.parse(job.report) : null,
+    ...publicJob(job), detail: job.report ? Boolean(JSON.parse(job.report).match) : false,
   });
   if (!await sameSecret(request.headers.get('X-Upload-Token'), job.upload_token)) return json(403, { error: '上传凭据无效。' });
   if (action === 'submit' && method === 'POST') {
@@ -131,9 +150,12 @@ export async function workbenchParser(request, env, path) {
   }
   if (reportRoute && request.method === 'POST') {
     let result;
-    try { result = await input(request, 128 * 1024); } catch { return json(400, { error: 'Invalid report.' }); }
+    try { result = await input(request, 896 * 1024); } catch { return json(400, { error: 'Invalid report.' }); }
     const report = result?.report;
-    if (report && (!/^[1-9]\d{0,19}$/.test(report.matchId) || !Array.isArray(report.players) || report.players.length !== 10)) {
+    if (report && (!/^[1-9]\d{0,19}$/.test(report.match?.matchId) || !validAnalysis(report.analysis, report.match.matchId)
+      || !Array.isArray(report.match.players) || report.match.players.length !== 10
+      || !report.match.players.every(player => Object.hasOwn(report.analysis.players, player.id))
+      || !Array.isArray(report.wardEvents))) {
       return json(400, { error: 'Invalid report.' });
     }
     const reason = { invalid: '录像不完整、没有结算，或不属于支持的真人 5v5。', timeout: '解析超时，请尝试较短的录像。' };

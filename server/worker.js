@@ -3,7 +3,7 @@ import { json, sameSecret, viewerPassword } from './src/http/request.js';
 import { analytics, leagueWards, playerHeroes, playerProfile, serveHome, upload, wardEvents } from './src/http/site.js';
 import { discordInteraction } from './src/integrations/discord.js';
 import { displaySnapshot } from './src/http/display-snapshot.js';
-import { cleanWorkbench, workbench, workbenchEnabled, workbenchParser } from './src/http/workbench.js';
+import { cleanWorkbench, workbench, workbenchEnabled, workbenchParser, readWorkbenchReport } from './src/http/workbench.js';
 import { getMatchAnalysis, uploadMatchAnalysis } from './src/http/match-analysis.js';
 
 export default {
@@ -26,6 +26,12 @@ export default {
     if (path.startsWith('/api/workbench/')) return workbench(request, env, path);
     if (path === '/workbench' && request.method === 'GET' && workbenchEnabled(env)) {
       return env.ASSETS.fetch(new URL('/workbench.html', request.url));
+    }
+    const reportRoute = /^\/workbench\/([0-9a-f-]{36})$/.exec(path);
+    if (reportRoute && request.method === 'GET' && workbenchEnabled(env)) {
+      const report = await readWorkbenchReport(env, reportRoute[1]);
+      return report ? serveHome(request, env, { id: reportRoute[1], match: report.match })
+        : json(404, { error: '报告已过期或不存在。' });
     }
     if ((path === '/' || path === '/index.html') && (request.method === 'GET' || request.method === 'HEAD')) {
       return serveHome(request, env);

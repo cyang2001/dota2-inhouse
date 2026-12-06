@@ -7,6 +7,12 @@ export async function getMatchAnalysis(db, matchId) {
   return row ? json(200, JSON.parse(row.payload)) : json(404, { error: 'Match analysis unavailable' });
 }
 
+export function validAnalysis(data, matchId) {
+  return !(data?.version !== 1 || data.matchId !== matchId || Object.keys(data.players ?? {}).length !== 10 ||
+      !Object.keys(data.players).every(id => /^[a-f0-9]{32}$/.test(id)) ||
+      !['advantage', 'vision', 'fights'].every(key => Array.isArray(data[key])));
+}
+
 export async function uploadMatchAnalysis(request, env, matchId) {
   const token = request.headers.get('Authorization');
   if (!(token?.startsWith('Bearer ') && await sameSecret(token.slice(7), env.UPLOAD_TOKEN))) {
@@ -18,9 +24,7 @@ export async function uploadMatchAnalysis(request, env, matchId) {
   } catch (error) {
     return json(error instanceof RangeError ? 413 : 400, { error: 'Invalid match analysis body' });
   }
-  if (data?.version !== 1 || data.matchId !== matchId || Object.keys(data.players ?? {}).length !== 10 ||
-      !Object.keys(data.players).every(id => /^[a-f0-9]{32}$/.test(id)) ||
-      !['advantage', 'vision', 'fights'].every(key => Array.isArray(data[key]))) {
+  if (!validAnalysis(data, matchId)) {
     return json(400, { error: 'Invalid match analysis structure' });
   }
   const result = await env.DB.prepare(`INSERT INTO match_analysis (match_id, payload)

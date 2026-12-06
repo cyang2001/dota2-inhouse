@@ -1,6 +1,5 @@
 """Run a dedicated analysis workbench parser against the Worker API."""
 import argparse
-from collections import Counter
 import json
 import os
 from pathlib import Path
@@ -17,7 +16,8 @@ from gem.errors import ReplayDataError
 from google.protobuf.message import DecodeError
 
 from .analysis.report import match_report
-from .parser.replay import parse_replay
+from .analysis.website import analysis_document
+from .parser.replay import parse_replay, web_summary
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -27,27 +27,13 @@ class NoRedirect(HTTPRedirectHandler):
 
 def parse_document(path):
     replay = parse_replay(path, secrets.token_bytes(32))
-    summary = replay.summary
-    if not summary["winner"]:
+    if not replay.summary["winner"]:
         raise ValueError("Missing winner")
+    match = web_summary(replay)
+    spatial = match.pop("spatial", None)
     data = match_report(replay, {"lobbyType": None})
-    players = []
-    for row in data["players"].values():
-        players.append({
-            **{key: row[key] for key in ("name", "team", "hero", "kills", "deaths", "assists")},
-            **{key: row["economy"][key] for key in ("gpm", "xpm", "net_worth", "last_hits", "denies")},
-            "heroDamage": row["combat"]["hero_damage"],
-        })
-    match = data["global_data"]
-    vision = Counter((ward["team"], ward["kind"]) for ward in match["vision"])
-    return {
-        **{key: summary[key] for key in ("matchId", "playedDate", "duration", "winner", "radiantScore", "direScore")},
-        "patch": summary.get("patch"),
-        "players": players,
-        "advantage": match["advantage"][::max(1, len(match["advantage"]) // 240)],
-        "wards": {team: {kind: vision[team, kind] for kind in ("observer", "sentry")} for team in ("radiant", "dire")},
-        "teamfights": len(match["teamfights"]),
-    }
+    return {"match": match, "analysis": analysis_document(data),
+            "wardEvents": spatial["wardEvents"] if spatial else []}
 
 
 def run_job(open_request, job):

@@ -2,7 +2,6 @@ const get = (id) => document.getElementById(id);
 const jobsPath = '/api/workbench/jobs';
 const selected = () => /^[\da-f-]{36}$/.test(location.hash.slice(1)) ? location.hash.slice(1) : '';
 const labels = { uploading: '上传中', queued: '排队中', parsing: '解析中', complete: '解析完成', failed: '解析失败' };
-const sideNames = { radiant: '天辉', dire: '夜魇' };
 const date = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' });
 let refreshNumber = 0;
 
@@ -23,38 +22,13 @@ async function api(path, options) {
 function reportView(job) {
   const panel = get('report');
   panel.hidden = false;
-  const report = job.report;
-  panel.replaceChildren(node('h2', report ? `比赛 ${report.matchId}` : job.name));
-  if (!report) {
-    panel.append(node('p', job.error ?? labels[job.status]));
-    return;
-  }
-  const time = `${Math.floor(report.duration / 60)} 分 ${report.duration % 60} 秒`;
-  panel.append(node('p', `${sideNames[report.winner]}获胜 · ${report.radiantScore}–${report.direScore} · ${time} · ${report.patch ?? '版本待确认'}`));
-  panel.append(node('p', `团战 ${report.teamfights} 次 · 报告保留至 ${date.format(job.expires_at * 1000)}`));
-  for (const [side, title] of Object.entries(sideNames)) {
-    const wrap = node('div');
-    wrap.className = 'scroll';
-    const table = node('table');
-    table.createCaption().textContent = title;
-    const columns = ['玩家', '英雄', 'K/D/A', 'GPM', 'XPM', '净资产', '正补', '英雄伤害'];
-    for (const label of columns) {
-      const header = node('th', label);
-      header.scope = 'col';
-      const head = table.tHead ?? table.createTHead();
-      (head.rows[0] ?? head.insertRow()).append(header);
-    }
-    const body = table.createTBody();
-    for (const player of report.players.filter(player => player.team === side)) {
-      const row = body.insertRow();
-      for (const value of [player.name, player.hero, `${player.kills}/${player.deaths}/${player.assists}`,
-        player.gpm, player.xpm, player.net_worth, player.last_hits, player.heroDamage]) {
-        row.append(node('td', value ?? '—'));
-      }
-    }
-    wrap.append(table);
-    const wards = report.wards[side];
-    panel.append(wrap, node('p', `${title}眼位 · 假眼 ${wards.observer} · 真眼 ${wards.sentry}`));
+  panel.replaceChildren(node('h2', job.name));
+  if (job.detail) {
+    const link = node('a', '打开报告');
+    link.href = `/workbench/${job.id}`;
+    panel.append(link, node('p', `报告保留至 ${date.format(job.expires_at * 1000)}`));
+  } else {
+    panel.append(node('p', job.error ?? (job.status === 'complete' ? '这份测试报告使用旧格式，请重新上传录像。' : labels[job.status])));
   }
 }
 
@@ -66,7 +40,7 @@ async function refresh() {
     if (current !== refreshNumber) return;
     get('jobs').replaceChildren(...jobs.map(job => {
       const link = node('a', job.name);
-      link.href = '#' + job.id;
+      link.href = job.detail ? `/workbench/${job.id}` : '#' + job.id;
       const item = node('li');
       item.append(link, node('span', labels[job.status]));
       return item;

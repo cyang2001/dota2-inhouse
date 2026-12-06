@@ -1,4 +1,4 @@
-import { element, heroes, heroLabel, matches, node, playerName, portrait } from './dom.js';
+import { element, heroes, heroLabel, matches, node, playerName, portrait, workbenchId } from './dom.js';
 import { loadAnalytics } from './analytics.js';
 import { showProfile } from './profile.js';
 import { mountWardMap } from './ward-map.js';
@@ -14,7 +14,7 @@ let current;
 const sides = { radiant: ['天辉', 'Radiant'], dire: ['夜魇', 'Dire'] };
 const formatDate = (value) => new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${value}T00:00:00Z`));
 const matchDate = (match) => match.playedDate ? formatDate(match.playedDate) : `${formatDate(match.savedDate)}存档`;
-const categoryLabel = (match) => categories[match.category] ?? categories.unknown;
+const categoryLabel = (match) => workbenchId ? '共享录像' : categories[match.category] ?? categories.unknown;
 
 function teamPlayers(side) {
   return current.players.filter((player) => player.team === side);
@@ -140,7 +140,7 @@ function renderDetails() {
       const playerCell = tr.insertCell();
       const identity = node('div');
       const link = playerName(player.name, player.id);
-      link.href += `?fromMatch=${current.matchId}`;
+      if (link instanceof HTMLAnchorElement) link.href += `?fromMatch=${current.matchId}`;
       identity.append(link, node('div', 'hero', heroLabel(player)));
       const inside = node('div', 'player-cell');
       inside.append(portrait(player), identity);
@@ -165,7 +165,8 @@ function renderDetails() {
 }
 
 function route() {
-  const [path, query] = location.hash.split('?');
+  const [hashPath, query] = location.hash.split('?');
+  const path = workbenchId ? `#match/${matches[0]?.matchId}` : hashPath;
   const params = new URLSearchParams(query);
   const [section, id, extra] = path.split('/');
   const selection = section === '#match' && !extra && (id === undefined || /^[0-9]+$/.test(id));
@@ -191,8 +192,8 @@ function route() {
   if (overview || playerList) showRanking(playerList);
   element('match-not-found').hidden = !selection || details;
   element('match-layout').hidden = !details;
-  renderMatchNavigation(details ? current : null, query);
-  element('heading').textContent = playerId ? '玩家主页' : analytical ? '数据分析' : selection ? '比赛详情'
+  renderMatchNavigation(details && !workbenchId ? current : null, query);
+  element('heading').textContent = workbenchId ? '录像分析报告' : playerId ? '玩家主页' : analytical ? '数据分析' : selection ? '比赛详情'
     : matchList ? '比赛' : playerList ? '玩家' : '内战战绩';
   element('subtitle').textContent = details ? `${matchDate(current)} · 5 对 5 · ${recordedVersion(current) ?? '版本待确认'}` : overview
     ? `${scopedMatches.length} 局已验证内战` : '';
@@ -213,6 +214,10 @@ function route() {
   } else {
     back.href = '#matches';
     back.textContent = '← 返回比赛';
+  }
+  if (workbenchId) {
+    back.href = '/workbench';
+    back.textContent = '← 返回录像分析台';
   }
   element('scoreboard').hidden = !current || (!details && !overview);
   element('home-empty').hidden = !overview || Boolean(current);
@@ -270,6 +275,9 @@ addEventListener('click', (event) => {
     pagePositions.set(location.hash, { scroll: window.scrollY, href: link.getAttribute('href') });
   }
 });
+if (workbenchId) {
+  for (const link of document.querySelectorAll('header a[href^="#"]')) link.setAttribute('href', '/' + link.getAttribute('href'));
+}
 route();
 addEventListener('hashchange', () => {
   const samePage = previousHash.split('?')[0] === location.hash.split('?')[0];

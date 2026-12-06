@@ -1,4 +1,4 @@
-import { matches, node } from './dom.js';
+import { matches, node, matchEndpoint } from './dom.js';
 import { addWardLens } from './ward-lens.js';
 
 import { mapSources, patches, recordedPatch } from './patches.js';
@@ -17,7 +17,7 @@ async function fetchWards(path) {
 }
 
 function wardData(matchId, patch) {
-  if (matchId) return fetchWards(`/api/matches/${matchId}/wards`);
+  if (matchId) return fetchWards(matchEndpoint(matchId, 'wards'));
   if (!readings.has(patch)) {
     readings.set(patch, fetchWards(`/api/analytics/ward-events?patch=${patch}`).catch(error => {
       readings.delete(patch);

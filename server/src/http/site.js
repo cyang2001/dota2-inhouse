@@ -28,12 +28,12 @@ export async function upload(request, env) {
   return json(result.inserted ? 201 : 200, { matchId: match.matchId, ...result });
 }
 
-export async function serveHome(request, env) {
+export async function serveHome(request, env, workbenchDetail = null) {
   const [template, matches, snapshot, patched] = await Promise.all([
     env.ASSETS.fetch(new URL('/index.html', request.url)),
-    listMatches(env.DB),
-    readDisplay(env.DB, 'standings'),
-    readDisplay(env.DB, 'standingsByPatch'),
+    workbenchDetail ? [workbenchDetail.match] : listMatches(env.DB),
+    workbenchDetail ? [] : readDisplay(env.DB, 'standings'),
+    workbenchDetail ? {} : readDisplay(env.DB, 'standingsByPatch'),
   ]);
   if (!template.ok) return json(503, { error: 'Website template unavailable' });
   const contents = JSON.stringify(matches).replace(/</g, '\\u003c');
@@ -43,6 +43,7 @@ export async function serveHome(request, env) {
   }).replace(/</g, '\\u003c');
   const body = (await template.text()).replace('"__MATCHES_FROM_D1__"', () => contents)
     .replace('"__STANDINGS_FROM_D1__"', () => standings)
+    .replace('"__WORKBENCH_ID__"', () => JSON.stringify(workbenchDetail?.id ?? null))
     .replace('<!--WORKBENCH_LINK-->', workbenchEnabled(env) ? '<a href="/workbench">分析台</a>' : '');
   return new Response(request.method === 'HEAD' ? null : body, { headers: {
     'Content-Type': 'text/html; charset=utf-8',
