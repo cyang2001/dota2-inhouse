@@ -1,3 +1,4 @@
+import { workbenchEnabled } from './workbench.js';
 import { patchKey, patchMatches, patches } from '../../public/app/patches.js';
 import { insertMatch, listMatches } from '../repositories/matches.js';
 import { insertSpatialMatch, listSpatial, listWardEvents } from '../repositories/spatial.js';
@@ -41,7 +42,8 @@ export async function serveHome(request, env) {
     byPatch: patched ?? Object.fromEntries(patches.map(patch => [patchKey(patch), playerStandings(patchMatches(projected, patch))])),
   }).replace(/</g, '\\u003c');
   const body = (await template.text()).replace('"__MATCHES_FROM_D1__"', () => contents)
-    .replace('"__STANDINGS_FROM_D1__"', () => standings);
+    .replace('"__STANDINGS_FROM_D1__"', () => standings)
+    .replace('<!--WORKBENCH_LINK-->', workbenchEnabled(env) ? '<a href="/workbench">分析台</a>' : '');
   return new Response(request.method === 'HEAD' ? null : body, { headers: {
     'Content-Type': 'text/html; charset=utf-8',
     'Cache-Control': 'private, no-store',

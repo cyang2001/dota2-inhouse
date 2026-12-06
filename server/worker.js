@@ -3,11 +3,16 @@ import { json, sameSecret, viewerPassword } from './src/http/request.js';
 import { analytics, leagueWards, playerHeroes, playerProfile, serveHome, upload, wardEvents } from './src/http/site.js';
 import { discordInteraction } from './src/integrations/discord.js';
 import { displaySnapshot } from './src/http/display-snapshot.js';
+import { cleanWorkbench, workbench, workbenchEnabled, workbenchParser } from './src/http/workbench.js';
 import { getMatchAnalysis, uploadMatchAnalysis } from './src/http/match-analysis.js';
 
 export default {
+  async scheduled(_event, env) {
+    await cleanWorkbench(env);
+  },
   async fetch(request, env) {
     const { pathname: path, searchParams } = new URL(request.url);
+    if (path.startsWith('/internal/workbench/')) return workbenchParser(request, env, path);
     const version = searchParams.get('patch');
     const patch = mapFamily(version);
     const analysisRoute = /^\/api\/matches\/([1-9]\d{0,19})\/analysis$/.exec(path);
@@ -17,6 +22,10 @@ export default {
     if (path === '/api/display-snapshot' && ['GET', 'POST'].includes(request.method)) return displaySnapshot(request, env);
     if (!await sameSecret(viewerPassword(request.headers.get('Authorization')), env.VIEW_PASSWORD)) {
       return json(401, { error: '请输入内战网站的访问密码' }, { 'WWW-Authenticate': 'Basic realm="Dota Inhouse", charset="UTF-8"' });
+    }
+    if (path.startsWith('/api/workbench/')) return workbench(request, env, path);
+    if (path === '/workbench' && request.method === 'GET' && workbenchEnabled(env)) {
+      return env.ASSETS.fetch(new URL('/workbench.html', request.url));
     }
     if ((path === '/' || path === '/index.html') && (request.method === 'GET' || request.method === 'HEAD')) {
       return serveHome(request, env);

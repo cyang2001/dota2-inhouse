@@ -99,3 +99,24 @@ Windows 导入器可加 `--account-map <本机私有 JSON>`，JSON 的键为大�
 架构复核、录像 BP 实测及 Discord 方案见 [`ARCHITECTURE.md`](ARCHITECTURE.md)。
 Windows 本地分析、字段口径与 BP 数据导出见 [`analytics/docs/data-architecture.md`](analytics/docs/data-architecture.md)。
 Discord 的部署步骤见 [`DISCORD.md`](DISCORD.md)。
+
+## 共享录像分析台预览
+
+用 `wrangler.workbench.jsonc` 启动集成预览。分析台使用独立的 `WORKBENCH_DB` 和私有 `WORKBENCH_FILES`。网页授权沿用 `VIEW_PASSWORD`；解析进程另用 `WORKBENCH_TOKEN`。报告共享给有网站访问权限的成员。日志不展示录像内容。报告完成后保留 7 天，未完成上传与失败任务保留 1 天，定时任务清除过期数据。正式部署可为私有录像桶添加清理规则，兜底清理异常中断留下的分片。
+
+在仓库根目录安装好项目的 Python 环境后，从 `server/` 初始化本地数据库并启动 Worker。以下密码仅用于本机测试。
+
+```powershell
+npx wrangler d1 execute DB --local --config wrangler.workbench.jsonc --file schema.sql
+npx wrangler d1 execute WORKBENCH_DB --local --config wrangler.workbench.jsonc --file workbench/schema.sql
+npx wrangler dev --local --ip 127.0.0.1 --port 49743 --config wrangler.workbench.jsonc --var VIEW_PASSWORD:local-workbench-reader --var WORKBENCH_TOKEN:local-workbench-parser
+```
+
+再从仓库根目录开一个窗口启动后台解析进程。网站在 `http://127.0.0.1:49743/workbench`，用户名为 `dota`。可以关闭上传页面，稍后在分析台打开共享报告。
+
+```powershell
+$env:WORKBENCH_TOKEN = 'local-workbench-parser'
+.\.venv\Scripts\python.exe -m dota_inhouse.workbench --url http://127.0.0.1:49743
+```
+
+容器构建入口为 `docker build -f server/workbench/Dockerfile -t dota-replay-workbench analytics`。容器进程使用同一个命令接口，通过 `--url` 指定 Worker 地址。先用真实录像测量再决定容器计算资源和运行方式。

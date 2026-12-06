@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>录像分析台｜Dota 2</title>
+  <style>
+    :root{color-scheme:dark;--bg:#111822;--panel:#1a2532;--line:#34465a;--text:#edf4fc;--muted:#a9bbcc;--accent:#8ad3bb}
+    *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 system-ui,sans-serif}
+    main,header{width:min(100% - 32px,1120px);margin:auto} header{padding:18px 0;border-bottom:1px solid var(--line)}
+    h1{font-size:clamp(2rem,4vw,3rem);margin:.5em 0 .1em} h2{margin-top:0;font-size:1.3rem}
+    a{color:var(--accent)} p{margin:.5em 0 1em;color:var(--muted)}
+    .panel{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:clamp(14px,3vw,26px);margin:18px 0}
+    form{display:flex;flex-wrap:wrap;gap:12px;align-items:end} label{display:grid;gap:5px}
+    input,button{font:inherit} input{max-width:100%} button{cursor:pointer;background:var(--accent);border:0;border-radius:6px;color:#0c1919;padding:.45em 1em;font-weight:650}
+    button:disabled{opacity:.5;cursor:default} :focus-visible{outline:2px solid #fff;outline-offset:3px}
+    progress{width:min(100%,520px);margin-top:12px;accent-color:var(--accent)}
+    ul{list-style:none;padding:0;margin:0} li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:5px 16px;padding:8px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+    .scroll{overflow:auto} table{width:100%;border-collapse:collapse;white-space:nowrap} tbody tr{border-top:1px solid var(--line)}
+    th,td{text-align:left;padding:.45em .7em} caption{text-align:left;font-weight:bold;margin:.5em 0}
+    #status[role=status]{min-height:1.6em}
+  </style>
+</head>
+<body>
+  <header><a href="/">← 内战战绩</a></header>
+  <main>
+    <h1>录像分析台</h1>
+    <p>报告对有网站访问权限的成员开放，解析完成后保留 7 天。</p>
+    <section class="panel" aria-labelledby="upload-title">
+      <h2 id="upload-title">上传录像</h2>
+      <form id="upload">
+        <label>选择 .dem 录像（最大 256 MiB） <input id="replay" type="file" accept=".dem" required></label>
+        <button id="submit" type="submit">上传并解析</button>
+      </form>
+      <progress id="progress" aria-label="录像上传进度" hidden></progress>
+      <p id="status" role="status"></p>
+    </section>
+    <section class="panel" id="report" aria-label="比赛报告" hidden></section>
+    <section class="panel" aria-labelledby="list-title">
+      <h2 id="list-title">共享报告</h2>
+      <ul id="jobs"></ul>
+    </section>
+  </main>
+  <script type="module" src="/app/workbench.js"></script>
+</body>
+</html>
