@@ -3,8 +3,17 @@ export const legacyPatchStart = '2026-03-25';
 export const legacyPatchEnd = '2026-11-18';
 export const mapSources = {
   '7.41': '/maps/dota-741.webp',
-  '7.42': '/maps/dota-742.png',
+  '7.42': '/maps/dota-742-realistic.webp',
 };
+
+const fallbackMapSources = { '7.42': '/maps/dota-742.png' };
+export const mapAssetPaths = [...Object.values(mapSources), ...Object.values(fallbackMapSources)];
+
+export function loadMapImage(image, patch) {
+  const fallback = fallbackMapSources[patch];
+  if (fallback) image.addEventListener('error', () => { image.src = fallback; }, { once: true });
+  image.src = mapSources[patch];
+}
 
 export function mapFamily(version) {
   const major = typeof version === 'string' && /^(\d+\.\d+)[a-z]?$/.exec(version)?.[1];

@@ -1,4 +1,4 @@
-import { mapFamily, mapSources } from './public/app/patches.js';
+import { mapFamily, mapAssetPaths } from './public/app/patches.js';
 import { json, sameSecret, viewerPassword } from './src/http/request.js';
 import { analytics, leagueWards, playerHeroes, playerProfile, serveHome, upload, wardEvents } from './src/http/site.js';
 import { discordInteraction } from './src/integrations/discord.js';
@@ -36,7 +36,7 @@ export default {
     if ((path === '/' || path === '/index.html') && (request.method === 'GET' || request.method === 'HEAD')) {
       return serveHome(request, env);
     }
-    if ((/^\/app\/[a-z-]+\.js$/.test(path) || Object.values(mapSources).includes(path)) && (request.method === 'GET' || request.method === 'HEAD')) {
+    if ((/^\/app\/[a-z-]+\.js$/.test(path) || mapAssetPaths.includes(path)) && (request.method === 'GET' || request.method === 'HEAD')) {
       return env.ASSETS.fetch(request);
     }
     if (version !== null && patch === null) return json(400, { error: 'Unsupported patch' });

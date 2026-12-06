@@ -1,7 +1,7 @@
 import { matches, node, matchEndpoint } from './dom.js';
 import { addWardLens } from './ward-lens.js';
 
-import { mapSources, patches, recordedPatch } from './patches.js';
+import { loadMapImage, mapSources, patches, recordedPatch } from './patches.js';
 const wardNames = { observer: '假眼', sentry: '真眼' };
 const teamNames = { 2: '天辉', 3: '夜魇' };
 const colors = { observer: '#8ddff0', sentry: '#f2b4e0' };
@@ -133,9 +133,16 @@ function createMap(root, data, playerId, matchId, defaultDensity, patch) {
   const scale = node('span', 'panel-meta', '低 → 高 · 按当前筛选的密度缩放');
   const status = node('span');
   image.addEventListener('error', () => { status.textContent = '地图底图加载失败'; });
-  image.src = mapSources[patch];
+  loadMapImage(image, patch);
   const source = node('a', '', `${patch} 底图 · ${patch === '7.41' ? 'Valve / gem' : 'Valve'}`);
   source.href = patch === '7.41' ? 'https://github.com/whanyu1212/gem-dota/blob/main/assets/maps/README.md' : 'https://www.dota2.com/patches/7.42';
+  image.addEventListener('load', () => {
+    status.textContent = '';
+    if (patch === '7.42' && image.src.endsWith(mapSources[patch])) {
+      source.textContent = '7.42 写实底图 · Bu3nyy / Valve';
+      source.href = 'https://www.reddit.com/r/DotA2/comments/1y1i8q9/highres_topdown_view_of_742_map_with_previous/';
+    }
+  });
   source.target = '_blank';
   source.rel = 'noopener noreferrer';
   metadata.append(summary, legend, scale, status, source);
@@ -164,7 +171,7 @@ function createMap(root, data, playerId, matchId, defaultDensity, patch) {
     root.classList.add('global-ward-layout');
     root.replaceChildren(frame, panel);
   } else root.replaceChildren(controls, frame, metadata, records);
-  if (matchId) addWardLens(root, image, canvas);
+  const drawLens = matchId ? addWardLens(root, image, canvas) : null;
 
   const context = canvas.getContext('2d');
   let density = defaultDensity;
@@ -232,7 +239,10 @@ function createMap(root, data, playerId, matchId, defaultDensity, patch) {
   for (const { select } of [kind, time, team]) select.addEventListener('change', render);
   dots.addEventListener('click', () => { density = false; render(); });
   heat.addEventListener('click', () => { density = true; render(); });
-  canvas.addEventListener('pointermove', showPoint);
+  canvas.addEventListener('pointermove', (event) => {
+    showPoint(event);
+    drawLens?.(event, marker.hidden ? null : marker.getBoundingClientRect());
+  });
   canvas.addEventListener('pointerdown', showPoint);
   canvas.addEventListener('pointerleave', (event) => { if (event.pointerType !== 'touch') marker.hidden = true; });
   render();

@@ -1,5 +1,5 @@
 import { element, heroLabel, node, playerName, matchEndpoint, workbenchId } from './dom.js';
-import { mapSources, recordedPatch } from './patches.js';
+import { loadMapImage, mapSources, recordedPatch } from './patches.js';
 import { matchNames } from './match-names.js';
 import { mountWardMap } from './ward-map.js';
 
@@ -147,7 +147,7 @@ function positionMap(root, samples, patch) {
   const frame = node('div', 'ward-frame analysis-route');
   const image = node('img', 'ward-background');
   image.alt = `Dota 2 ${patch} 地图`;
-  image.src = mapSources[patch];
+  loadMapImage(image, patch);
   const canvas = node('canvas', 'ward-layer');
   canvas.width = canvas.height = 600;
   canvas.setAttribute('aria-label', '按游戏时间采样的英雄位置');

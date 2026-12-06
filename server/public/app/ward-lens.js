@@ -1,5 +1,24 @@
 import { node } from './dom.js';
 
+export function lensPosition(x, y, size, viewportWidth, viewportHeight, tooltip) {
+  const edge = 4;
+  const gap = 18;
+  if (size > viewportWidth - 2 * edge || size > viewportHeight - 2 * edge) return null;
+  const candidates = [
+    [x + gap, y - size / 2], [x - size - gap, y - size / 2],
+    [x - size / 2, y + gap], [x - size / 2, y - size - gap],
+  ];
+  for (const [left, top] of candidates) {
+    const l = Math.max(edge, Math.min(left, viewportWidth - size - edge));
+    const t = Math.max(edge, Math.min(top, viewportHeight - size - edge));
+    if (x + edge > l && x - edge < l + size && y + edge > t && y - edge < t + size) continue;
+    if (tooltip && l < tooltip.right + edge && l + size + edge > tooltip.left &&
+        t < tooltip.bottom + edge && t + size + edge > tooltip.top) continue;
+    return { left: l, top: t };
+  }
+  return null;
+}
+
 export function addWardLens(root, image, canvas) {
   const lens = node('canvas', 'ward-lens');
   lens.width = lens.height = 440;
@@ -9,18 +28,20 @@ export function addWardLens(root, image, canvas) {
   const context = lens.getContext('2d');
   const hide = () => { lens.hidden = true; };
 
-  canvas.addEventListener('pointermove', (event) => {
-    if (event.pointerType === 'touch' || !image.naturalWidth) return;
+  canvas.addEventListener('pointerleave', hide);
+  canvas.addEventListener('pointercancel', hide);
+  return (event, tooltip) => {
+    if (event.pointerType === 'touch' || !image.naturalWidth) return hide();
     const box = canvas.getBoundingClientRect();
     const x = (event.clientX - box.left) / box.width;
     const y = (event.clientY - box.top) / box.height;
     lens.hidden = false;
     const width = lens.offsetWidth;
-    const gap = 18;
-    const left = event.clientX + width + gap <= document.documentElement.clientWidth
-      ? event.clientX + gap : event.clientX - width - gap;
-    lens.style.left = `${Math.max(4, left)}px`;
-    lens.style.top = `${Math.max(4, Math.min(event.clientY - width / 2, innerHeight - width - 4))}px`;
+    const position = lensPosition(event.clientX, event.clientY, width,
+      document.documentElement.clientWidth, document.documentElement.clientHeight, tooltip);
+    if (!position) return hide();
+    lens.style.left = `${position.left}px`;
+    lens.style.top = `${position.top}px`;
     const size = lens.width;
     const scale = box.width * 2.7 / width * size;
     const offsetX = size / 2 - x * scale;
@@ -36,7 +57,5 @@ export function addWardLens(root, image, canvas) {
     context.strokeStyle = '#fff';
     context.lineWidth = 2;
     context.stroke();
-  });
-  canvas.addEventListener('pointerleave', hide);
-  canvas.addEventListener('pointercancel', hide);
+  };
 }
