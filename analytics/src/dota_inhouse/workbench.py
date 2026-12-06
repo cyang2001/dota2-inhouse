@@ -67,7 +67,7 @@ def run_job(open_request, job):
         print(f"{job['id']}: {'complete' if 'report' in payload else payload['error']}", flush=True)
 
 
-def worker(base, token, once):
+def worker(base, token, once, idle_exit=None):
     url = urlsplit(base)
     if not (url.scheme == "https" or (url.scheme == "http" and url.hostname in ("localhost", "127.0.0.1", "::1"))):
         raise SystemExit("Use an HTTPS Worker URL, or localhost for testing.")
@@ -83,12 +83,16 @@ def worker(base, token, once):
                      "User-Agent": "DotaReplayWorkbench/1.0", **(headers or {})},
         ), timeout=45)
 
+    last_work = time.monotonic()
     while True:
         try:
             with open_request("/internal/workbench/claim", {}) as response:
                 job = json.load(response)["job"]
             if job:
                 run_job(open_request, job)
+                last_work = time.monotonic()
+            elif idle_exit is not None and time.monotonic() - last_work >= idle_exit:
+                return
         except (OSError, ValueError, KeyError) as error:
             print(f"Workbench job or connection interrupted: {type(error).__name__}", file=sys.stderr, flush=True)
             if once:
@@ -104,6 +108,7 @@ def main():
     action.add_argument("--url")
     action.add_argument("--parse", nargs=2, metavar=("REPLAY", "OUTPUT"))
     parser.add_argument("--once", action="store_true")
+    parser.add_argument("--idle-exit", type=float, help="Stop after this many seconds without a job")
     args = parser.parse_args()
     if args.parse:
         try:
@@ -112,7 +117,7 @@ def main():
         except (ValueError, DecodeError, ReplayDataError):
             return 2
     else:
-        worker(args.url, os.environ.get("WORKBENCH_TOKEN"), args.once)
+        worker(args.url, os.environ.get("WORKBENCH_TOKEN"), args.once, args.idle_exit)
     return 0
 
 

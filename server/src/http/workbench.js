@@ -39,6 +39,16 @@ export async function cleanWorkbench(env) {
   for (const job of timedOut.results) await clearFiles(env, job);
 }
 
+export async function wakeWorkbench(env) {
+  if (!env.WORKBENCH_RUNNER || !workbenchEnabled(env)) return;
+  const time = now();
+  const work = await env.WORKBENCH_DB.prepare(`SELECT 1 FROM replay_jobs WHERE expires_at > ? AND attempts < 2
+    AND (status = 'queued' OR (status = 'parsing' AND lease_until <= ?)) LIMIT 1`).bind(time, time).first();
+  if (!work) return;
+  const response = await env.WORKBENCH_RUNNER.getByName('replay-parser').fetch('https://runner/start');
+  if (!response.ok) throw new Error('Workbench parser failed to start');
+}
+
 export async function readWorkbenchReport(env, id) {
   const row = await env.WORKBENCH_DB.prepare("SELECT report FROM replay_jobs WHERE id = ? AND expires_at > ? AND status = 'complete'")
     .bind(id, now()).first();
