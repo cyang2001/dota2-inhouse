@@ -1,5 +1,3 @@
-import { node } from './dom.js';
-
 export function lensPosition(x, y, size, viewportWidth, viewportHeight, tooltip) {
   const edge = 4;
   const gap = 18;
@@ -20,7 +18,8 @@ export function lensPosition(x, y, size, viewportWidth, viewportHeight, tooltip)
 }
 
 export function addWardLens(root, image, canvas) {
-  const lens = node('canvas', 'ward-lens');
+  const lens = document.createElement('canvas');
+  lens.className = 'ward-lens';
   lens.width = lens.height = 440;
   lens.hidden = true;
   lens.setAttribute('aria-hidden', 'true');
