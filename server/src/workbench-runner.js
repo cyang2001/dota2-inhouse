@@ -12,6 +12,7 @@ export class WorkbenchRunner extends DurableObject {
         entrypoint: ['python', '-m', 'dota_inhouse.workbench', '--url', this.env.WORKBENCH_ORIGIN, '--idle-exit', '30'],
         env: {
           WORKBENCH_TOKEN: this.env.WORKBENCH_TOKEN,
+          ...(this.env.INHOUSE_IDENTITY_KEY ? { INHOUSE_IDENTITY_KEY: this.env.INHOUSE_IDENTITY_KEY } : {}),
           PYTHONUNBUFFERED: '1',
         },
       });

@@ -27,13 +27,18 @@ export async function uploadMatchAnalysis(request, env, matchId) {
   if (!validAnalysis(data, matchId)) {
     return json(400, { error: 'Invalid match analysis structure' });
   }
-  const result = await env.DB.prepare(`INSERT INTO match_analysis (match_id, payload)
+  return await storeMatchAnalysis(env.DB, matchId, data)
+    ? json(200, { matchId }) : json(409, { error: 'Analysis does not match verified roster' });
+}
+
+export async function storeMatchAnalysis(db, matchId, data, overwrite = true) {
+  const result = await db.prepare(`INSERT INTO match_analysis (match_id, payload)
     SELECT verified.match_id, ?1 FROM (${verifiedMatches}) AS verified
     WHERE verified.match_id = ?3 AND NOT EXISTS (
       SELECT 1 FROM json_each(verified.summary, '$.players') AS roster
       WHERE json_type(?1, '$.players.' || json_extract(roster.value, '$.id')) IS NOT 'object'
     )
-    ON CONFLICT(match_id) DO UPDATE SET payload = excluded.payload
-    RETURNING match_id`).bind(JSON.stringify(data), practiceLobby, matchId).all();
-  return result.results.length ? json(200, { matchId }) : json(409, { error: 'Analysis does not match verified roster' });
+    ON CONFLICT(match_id) DO UPDATE SET payload = CASE WHEN ?4 THEN excluded.payload ELSE match_analysis.payload END
+    RETURNING match_id`).bind(JSON.stringify(data), practiceLobby, matchId, Number(overwrite)).all();
+  return result.results.length > 0;
 }

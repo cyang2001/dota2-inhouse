@@ -102,13 +102,14 @@ Discord 的部署步骤见 [`DISCORD.md`](DISCORD.md)。
 
 ## 共享录像分析台预览
 
-用 `wrangler.workbench.jsonc` 启动集成预览。分析台使用独立的 `WORKBENCH_DB` 和私有 `WORKBENCH_FILES`。网页授权沿用 `VIEW_PASSWORD`；解析进程另用 `WORKBENCH_TOKEN`。报告共享给有网站访问权限的成员。分析台和内战详情共用页面、图表与 Python 展示数据转换，按入口请求各自的分析和眼位数据。内战基准使用历史内战，只在内战入口计算。早期分析台预览只保存简版摘要，需重新上传原录像才能生成完整页。日志不展示录像内容。报告完成后保留 7 天，未完成上传与失败任务保留 1 天，定时任务清除过期数据。正式部署可为私有录像桶添加清理规则，兜底清理异常中断留下的分片。
+用 `wrangler.workbench.jsonc` 启动集成预览。分析台使用独立的 `WORKBENCH_DB` 和私有 `WORKBENCH_FILES`。网页授权沿用 `VIEW_PASSWORD`；解析进程另用 `WORKBENCH_TOKEN`。报告共享给有网站访问权限的成员。分析台和内战详情共用页面、图表与 Python 展示数据转换，按入口请求各自的分析和眼位数据。「上传内战录像」沿用内战导入条件和既有 Steam 身份映射。已收录的比赛返回原对局链接，不重复计分。生产 Worker 需要设置与 Windows 导入器一致的 32 字节身份密钥，以 64 位十六进制字符串存入 `INHOUSE_IDENTITY_KEY`；此密钥只用于内战投稿。内战基准使用历史内战，只在内战入口计算。早期分析台预览只保存简版摘要，需重新上传原录像才能生成完整页。日志不展示录像内容。报告完成后保留 7 天，未完成上传与失败任务保留 1 天，定时任务清除过期数据。正式部署可为私有录像桶添加清理规则，兜底清理异常中断留下的分片。
 
 在仓库根目录安装好项目的 Python 环境后，从 `server/` 初始化本地数据库并启动 Worker。以下密码仅用于本机测试。
 
 ```powershell
 npx wrangler d1 execute DB --local --config wrangler.workbench.jsonc --file schema.sql
 npx wrangler d1 execute WORKBENCH_DB --local --config wrangler.workbench.jsonc --file workbench/schema.sql
+npx wrangler d1 execute WORKBENCH_DB --local --config wrangler.workbench.jsonc --file workbench/0002-inhouse-upload.sql
 npx wrangler dev --local --ip 127.0.0.1 --port 49743 --config wrangler.workbench.jsonc --var VIEW_PASSWORD:local-workbench-reader --var WORKBENCH_TOKEN:local-workbench-parser
 ```
 

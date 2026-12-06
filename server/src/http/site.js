@@ -44,7 +44,8 @@ export async function serveHome(request, env, workbenchDetail = null) {
   const body = (await template.text()).replace('"__MATCHES_FROM_D1__"', () => contents)
     .replace('"__STANDINGS_FROM_D1__"', () => standings)
     .replace('"__WORKBENCH_ID__"', () => JSON.stringify(workbenchDetail?.id ?? null))
-    .replace('<!--WORKBENCH_LINK-->', workbenchEnabled(env) ? '<a href="/workbench">分析台</a>' : '');
+    .replace('<!--WORKBENCH_LINK-->', workbenchEnabled(env) ? '<a href="/workbench">分析台</a>' +
+      (env.INHOUSE_IDENTITY_KEY ? '<a href="/upload-replay">上传内战录像</a>' : '') : '');
   return new Response(request.method === 'HEAD' ? null : body, { headers: {
     'Content-Type': 'text/html; charset=utf-8',
     'Cache-Control': 'private, no-store',

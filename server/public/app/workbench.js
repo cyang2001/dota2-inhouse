@@ -1,5 +1,16 @@
 const get = (id) => document.getElementById(id);
 const jobsPath = '/api/workbench/jobs';
+const inhouse = location.pathname === '/upload-replay';
+if (inhouse) {
+  document.title = '上传内战录像｜Dota 2';
+  get('page-title').textContent = '上传内战录像';
+  get('page-description').textContent = '上传已结算的真人 5v5 私人房间录像，通过校验后自动计入内战战绩。';
+  get('list-title').textContent = '内战投稿';
+}
+function jobLink(job) {
+  if (job.matchId) return '/#match/' + job.matchId;
+  return job.detail ? `/workbench/${job.id}` : '#' + job.id;
+}
 const selected = () => /^[\da-f-]{36}$/.test(location.hash.slice(1)) ? location.hash.slice(1) : '';
 const labels = { uploading: '上传中', queued: '排队中', parsing: '解析中', complete: '解析完成', failed: '解析失败' };
 const date = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' });
@@ -23,7 +34,11 @@ function reportView(job) {
   const panel = get('report');
   panel.hidden = false;
   panel.replaceChildren(node('h2', job.name));
-  if (job.detail) {
+  if (inhouse && job.matchId) {
+    const link = node('a', job.alreadyImported ? '比赛已收录，查看对局' : '已计入内战战绩，查看对局');
+    link.href = jobLink(job);
+    panel.append(link);
+  } else if (job.detail) {
     const link = node('a', '打开报告');
     link.href = `/workbench/${job.id}`;
     panel.append(link, node('p', `报告保留至 ${date.format(job.expires_at * 1000)}`));
@@ -36,16 +51,16 @@ async function refresh() {
   const current = ++refreshNumber;
   const id = selected();
   try {
-    const { jobs } = await api(jobsPath);
+    const { jobs } = await api(jobsPath + (inhouse ? '?target=inhouse' : ''));
     if (current !== refreshNumber) return;
     get('jobs').replaceChildren(...jobs.map(job => {
       const link = node('a', job.name);
-      link.href = job.detail ? `/workbench/${job.id}` : '#' + job.id;
+      link.href = jobLink(job);
       const item = node('li');
       item.append(link, node('span', labels[job.status]));
       return item;
     }));
-    if (!jobs.length) get('jobs').append(node('li', '暂无共享报告。'));
+    if (!jobs.length) get('jobs').append(node('li', inhouse ? '暂无内战投稿。' : '暂无共享报告。'));
     if (!id) {
       get('report').hidden = true;
       return;
@@ -74,7 +89,7 @@ get('upload').addEventListener('submit', async (event) => {
   try {
     const uploadHeaders = { 'X-Workbench': '1' };
     const job = await api(jobsPath, { method: 'POST', headers: { ...uploadHeaders, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: file.name, bytes: file.size }) });
+      body: JSON.stringify({ name: file.name, bytes: file.size, target: inhouse ? 'inhouse' : 'workbench' }) });
     uploadHeaders['X-Upload-Token'] = job.uploadToken;
     progress.max = file.size;
     progress.value = 0;

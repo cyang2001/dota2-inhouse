@@ -33,7 +33,7 @@ export default {
       }
       return response;
     }
-    if (path === '/workbench' && request.method === 'GET' && workbenchEnabled(env)) {
+    if ((path === '/workbench' || (path === '/upload-replay' && env.INHOUSE_IDENTITY_KEY)) && request.method === 'GET' && workbenchEnabled(env)) {
       return env.ASSETS.fetch(new URL('/workbench.html', request.url));
     }
     const reportRoute = /^\/workbench\/([0-9a-f-]{36})$/.exec(path);

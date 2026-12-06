@@ -1,5 +1,8 @@
 import { wardMapScale } from '../domain/spatial.js';
-import { validAnalysis } from './match-analysis.js';
+import { storeMatchAnalysis, validAnalysis } from './match-analysis.js';
+import { validateMatch } from '../domain/match.js';
+import { insertMatch } from '../repositories/matches.js';
+import { insertSpatialMatch } from '../repositories/spatial.js';
 import { json, readBytes, sameSecret } from './request.js';
 
 const partSize = 16 * 1024 * 1024;
@@ -16,8 +19,11 @@ export function workbenchEnabled(env) {
 }
 
 function publicJob(job) {
-  const { id, name, bytes, status, created_at, expires_at, error } = job;
-  return { id, name, bytes, status, created_at, expires_at, error };
+  const { id, name, bytes, status, created_at, expires_at, error, target } = job;
+  const report = job.report && JSON.parse(job.report);
+  return { id, name, bytes, status, created_at, expires_at, error, target, detail: Boolean(report?.match),
+    matchId: target === 'inhouse' ? report?.matchId : undefined,
+    alreadyImported: target === 'inhouse' ? report?.alreadyImported : undefined };
 }
 
 async function clearFiles(env, job) {
@@ -50,7 +56,7 @@ export async function wakeWorkbench(env) {
 }
 
 export async function readWorkbenchReport(env, id) {
-  const row = await env.WORKBENCH_DB.prepare("SELECT report FROM replay_jobs WHERE id = ? AND expires_at > ? AND status = 'complete'")
+  const row = await env.WORKBENCH_DB.prepare("SELECT report FROM replay_jobs WHERE id = ? AND expires_at > ? AND status = 'complete' AND target = 'workbench'")
     .bind(id, now()).first();
   const report = row?.report && JSON.parse(row.report);
   return report?.match && report.analysis ? report : null;
@@ -68,24 +74,32 @@ export async function workbench(request, env, path) {
   if (method !== 'GET' && request.headers.get('X-Workbench') !== '1') return json(403, { error: '无效上传请求。' });
   if (path === '/api/workbench/jobs') {
     if (method === 'GET') {
-      const rows = await db.prepare("SELECT id, name, bytes, status, created_at, expires_at, error, json_type(report, '$.match') IS 'object' AS detail FROM replay_jobs WHERE expires_at > ? ORDER BY created_at DESC LIMIT 50")
-        .bind(time).all();
+      const target = new URL(request.url).searchParams.get('target') === 'inhouse' ? 'inhouse' : 'workbench';
+      const rows = await db.prepare(`SELECT id, name, bytes, status, created_at, expires_at, error, target,
+        json_type(report, '$.match') IS 'object' AS detail, json_extract(report, '$.matchId') AS matchId,
+        json_extract(report, '$.alreadyImported') AS alreadyImported
+        FROM replay_jobs WHERE target = ? AND expires_at > ? ORDER BY created_at DESC LIMIT 50`)
+        .bind(target, time).all();
       return json(200, { jobs: rows.results });
     }
     if (method === 'POST') {
       let data;
       try { data = await input(request, 1024); } catch { return json(400, { error: '无效的录像信息。' }); }
-      const { name, bytes } = data ?? {};
+      const { name, bytes, target = 'workbench' } = data ?? {};
+      if (!['workbench', 'inhouse'].includes(target)) return json(400, { error: '无效上传入口。' });
+      if (target === 'inhouse' && !env.INHOUSE_IDENTITY_KEY) {
+        return json(503, { error: '内战录像投稿暂未启用。' });
+      }
       if (typeof name !== 'string' || name.length > 150 || !/^[^\\/\x00-\x1f]+\.dem$/i.test(name)
         || !Number.isSafeInteger(bytes) || bytes < 16 || bytes > maxBytes) {
         return json(400, { error: '请选择不超过 256 MiB 的 .dem 文件。' });
       }
       const id = crypto.randomUUID();
       const uploadToken = crypto.randomUUID();
-      const row = await db.prepare(`INSERT INTO replay_jobs (id, name, bytes, upload_token, status, created_at, expires_at)
-        SELECT ?, ?, ?, ?, 'uploading', ?, ? WHERE
+      const row = await db.prepare(`INSERT INTO replay_jobs (id, name, bytes, upload_token, status, created_at, expires_at, target)
+        SELECT ?, ?, ?, ?, 'uploading', ?, ?, ? WHERE
         (SELECT COUNT(*) FROM replay_jobs WHERE status IN ('uploading','queued','parsing') AND expires_at > ?) < 8 RETURNING id`)
-        .bind(id, name, bytes, uploadToken, time, time + day, time).first();
+        .bind(id, name, bytes, uploadToken, time, time + day, target, time).first();
       return row ? json(201, { id, uploadToken, partSize }) : json(429, { error: '待处理任务已满，请稍后再试。' });
     }
   }
@@ -105,9 +119,7 @@ export async function workbench(request, env, path) {
   const [, id, action, indexText] = route;
   const job = await db.prepare('SELECT * FROM replay_jobs WHERE id = ? AND expires_at > ?').bind(id, time).first();
   if (!job) return json(404, { error: '报告已过期或不存在。' });
-  if (!action && method === 'GET') return json(200, {
-    ...publicJob(job), detail: job.report ? Boolean(JSON.parse(job.report).match) : false,
-  });
+  if (!action && method === 'GET') return json(200, publicJob(job));
   if (!await sameSecret(request.headers.get('X-Upload-Token'), job.upload_token)) return json(403, { error: '上传凭据无效。' });
   if (action === 'submit' && method === 'POST') {
     if (job.status !== 'uploading') return json(200, publicJob(job));
@@ -144,14 +156,14 @@ export async function workbenchParser(request, env, path) {
     const job = await db.prepare(`UPDATE replay_jobs SET status = 'parsing', lease_until = ?, lease_token = ?, attempts = attempts + 1
       WHERE id = (SELECT id FROM replay_jobs WHERE expires_at > ? AND attempts < 2 AND
         (status = 'queued' OR (status = 'parsing' AND lease_until <= ?)) ORDER BY created_at, id LIMIT 1)
-      RETURNING id, bytes`).bind(time + leaseSeconds, lease, time, time).first();
+      RETURNING id, bytes, target`).bind(time + leaseSeconds, lease, time, time).first();
     return json(200, { job: job ? { ...job, lease, parts: partCount(job.bytes) } : null });
   }
   const route = /^\/internal\/workbench\/([0-9a-f-]{36})\/(?:parts\/(\d{1,2})|(report))$/.exec(path);
   if (!route) return json(404, { error: 'Job not found.' });
   const [, id, indexText, reportRoute] = route;
   const lease = request.headers.get('X-Workbench-Lease');
-  const job = await db.prepare(`SELECT id, bytes FROM replay_jobs WHERE id = ? AND status = 'parsing' AND
+  const job = await db.prepare(`SELECT id, bytes, target FROM replay_jobs WHERE id = ? AND status = 'parsing' AND
     lease_token = ? AND lease_until > ? AND expires_at > ?`).bind(id, lease, time, time).first();
   if (!job) return json(409, { error: 'Job lease expired.' });
   if (indexText != null && request.method === 'GET' && Number(indexText) < partCount(job.bytes)) {
@@ -168,11 +180,27 @@ export async function workbenchParser(request, env, path) {
       || !Array.isArray(report.wardEvents))) {
       return json(400, { error: 'Invalid report.' });
     }
-    const reason = { invalid: '录像不完整、没有结算，或不属于支持的真人 5v5。', timeout: '解析超时，请尝试较短的录像。' };
-    const error = report ? null : (Object.hasOwn(reason, result?.error) ? reason[result.error] : '解析运行失败，请重新上传。');
+    const reason = { invalid: job.target === 'inhouse' ? '需要一份有结算的真人 5v5 私人房间录像。'
+      : '录像不完整、没有结算，或不属于支持的真人 5v5。', timeout: '解析超时，请尝试较短的录像。' };
+    let stored = report;
+    let error = report ? null : (Object.hasOwn(reason, result?.error) ? reason[result.error] : '解析运行失败，请重新上传。');
+    if (report && job.target === 'inhouse') {
+      let match;
+      try { match = validateMatch(report.match); } catch { error = reason.invalid; }
+      if (match) {
+        const { spatial, ...summary } = match;
+        const outcome = spatial ? await insertSpatialMatch(env.DB, summary, spatial) : { inserted: await insertMatch(env.DB, summary) };
+        if (outcome.spatialAccepted === false || !await storeMatchAnalysis(env.DB, match.matchId, report.analysis, false)) {
+          error = '这份录像与已收录比赛的阵容不一致。';
+        } else {
+          stored = { matchId: match.matchId, alreadyImported: !outcome.inserted };
+        }
+      }
+      if (error) stored = null;
+    }
     const saved = await db.prepare(`UPDATE replay_jobs SET status = ?, report = ?, error = ?, expires_at = ?, lease_token = NULL
       WHERE id = ? AND status = 'parsing' AND lease_token = ? AND lease_until > ? RETURNING id`)
-      .bind(report ? 'complete' : 'failed', report ? JSON.stringify(report) : null, error, now() + (report ? 7 : 1) * day, id, lease, now()).first();
+      .bind(stored ? 'complete' : 'failed', stored ? JSON.stringify(stored) : null, error, now() + (stored ? 7 : 1) * day, id, lease, now()).first();
     if (!saved) return json(409, { error: 'Job lease expired.' });
     await clearFiles(env, job).catch(() => {});
     return json(200, { id });

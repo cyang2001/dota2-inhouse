@@ -17,7 +17,8 @@ from google.protobuf.message import DecodeError
 
 from .analysis.report import match_report
 from .analysis.website import analysis_document
-from .parser.replay import parse_replay, web_summary
+from .parser.lobby import verify_private_room
+from .parser.replay import parse_replay, read_file_info, web_summary
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -25,13 +26,22 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def parse_document(path):
-    replay = parse_replay(path, secrets.token_bytes(32))
+def parse_document(path, inhouse=False):
+    info = read_file_info(path)
+    lobby = verify_private_room(path, info) if inhouse else {"lobbyType": None}
+    identity = bytes.fromhex(os.environ["INHOUSE_IDENTITY_KEY"]) if inhouse else secrets.token_bytes(32)
+    if len(identity) != 32:
+        raise RuntimeError("Invalid identity key")
+    replay = parse_replay(path, identity, info)
     if not replay.summary["winner"]:
         raise ValueError("Missing winner")
     match = web_summary(replay)
-    spatial = match.pop("spatial", None)
-    data = match_report(replay, {"lobbyType": None})
+    spatial = match.get("spatial")
+    if inhouse:
+        match["replay"] = lobby
+    else:
+        match.pop("spatial", None)
+    data = match_report(replay, lobby)
     return {"match": match, "analysis": analysis_document(data),
             "wardEvents": spatial["wardEvents"] if spatial else []}
 
@@ -49,10 +59,14 @@ def run_job(open_request, job):
         if replay.stat().st_size != job["bytes"]:
             raise OSError("Incomplete part download")
         try:
-            child_env = {key: value for key, value in os.environ.items() if key != "WORKBENCH_TOKEN"}
+            restricted = {"WORKBENCH_TOKEN"}
+            inhouse = job.get("target") == "inhouse"
+            if not inhouse:
+                restricted.add("INHOUSE_IDENTITY_KEY")
+            child_env = {key: value for key, value in os.environ.items() if key not in restricted}
             elapsed = time.monotonic()
             result = subprocess.run(
-                [sys.executable, "-m", "dota_inhouse.workbench", "--parse", str(replay), str(output)],
+                [sys.executable, "-m", "dota_inhouse.workbench", "--parse", str(replay), str(output), *(["--inhouse"] if inhouse else [])],
                 timeout=600, env=child_env, capture_output=True,
             )
             if result.returncode == 0:
@@ -108,11 +122,12 @@ def main():
     action.add_argument("--url")
     action.add_argument("--parse", nargs=2, metavar=("REPLAY", "OUTPUT"))
     parser.add_argument("--once", action="store_true")
+    parser.add_argument("--inhouse", action="store_true")
     parser.add_argument("--idle-exit", type=float, help="Stop after this many seconds without a job")
     args = parser.parse_args()
     if args.parse:
         try:
-            payload = parse_document(Path(args.parse[0]))
+            payload = parse_document(Path(args.parse[0]), args.inhouse)
             Path(args.parse[1]).write_text(json.dumps(payload, ensure_ascii=False, allow_nan=False), encoding="utf-8")
         except (ValueError, DecodeError, ReplayDataError):
             return 2
