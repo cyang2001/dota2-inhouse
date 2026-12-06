@@ -15,7 +15,7 @@ from gem.binary.stream import DemoStream
 from gem.proto.demo_pb2 import CDemoFileHeader, CDemoFileInfo, DEM_FileHeader, DEM_FileInfo
 
 from ..analysis.spatial import summarize_spatial
-from .patches import map_family, version_from_build
+from .patches import LATEST_VERIFIED_BUILD, map_family, version_from_build, version_from_catalog
 
 
 REPLAY_DIR = Path(r"D:\SteamLibrary\steamapps\common\dota 2 beta\game\dota\replays")
@@ -41,14 +41,18 @@ def read_file_info(path):
         return CDemoFileInfo.FromString(frame.data).game_info.dota
 
 
-def replay_patch(path, played):
+def replay_patch(path, played, duration=None):
     with DemoStream(path) as stream:
         frame = stream._read_message()
     if frame is not None and frame.msg_type == DEM_FileHeader:
         header = CDemoFileHeader.FromString(frame.data)
         build = re.search(r'(?:^|[/\\\\])dota_v(\d+)(?:[/\\\\]|$)', header.game_directory)
-        if build and (version := version_from_build(int(build[1]))):
-            return version
+        if build:
+            build_number = int(build[1])
+            if build_number > LATEST_VERIFIED_BUILD:
+                return version_from_catalog(played, duration)
+            if version := version_from_build(build_number):
+                return version
     if played and '2026-03-25' <= played.date().isoformat() < '2026-11-18':
         return '7.41'
     return None
@@ -100,7 +104,7 @@ def parse_replay(path, identity_key, info=None):
         "playedDate": played.date().isoformat() if played else None,
         "players": [],
     }
-    patch = replay_patch(path, played)
+    patch = replay_patch(path, played, match.duration)
     if patch:
         result['patch'] = patch
     draft = read_draft(info)
