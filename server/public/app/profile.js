@@ -8,6 +8,7 @@ const profiles = new Map();
 export async function showProfile(playerId, params, patch) {
   pending?.abort();
   if (!playerId) return;
+  if (params.get('view') === 'heroes') patch = '';
   pending = new AbortController();
   const { signal } = pending;
   const status = element('profile-status');
@@ -48,7 +49,7 @@ export async function showProfile(playerId, params, patch) {
 }
 
 function renderProfile({ player, heroes, maps, accountIds = [player.id] }, params, patch) {
-  rememberMatchHistory(player.id, heroes);
+  if (!patch) rememberMatchHistory(player.id, heroes);
   const view = ['heroes', 'vision'].includes(params.get('view')) ? params.get('view') : 'recent';
   const source = params.get('fromMatch');
   const href = (target, hero) => {

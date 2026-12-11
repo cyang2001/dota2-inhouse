@@ -1,5 +1,4 @@
 import { playerStandings } from './analytics.js';
-import { playerMaps } from './spatial.js';
 
 export function accountMatches(matches, accountLinks) {
   const names = new Map();
@@ -41,18 +40,6 @@ export function heroHistory(matches, projected, playerId, metrics = {}) {
     }));
     return { ...row, metrics, losses: row.games - row.wins, winRate: row.wins / row.games };
   }).sort((a, b) => b.games - a.games || b.wins - a.wins || (a.hero < b.hero ? -1 : 1));
-}
-
-export function buildAccountProfile({ matches, projected, spatial, player, accountLinks, metrics }) {
-  const accountIds = [player.id, ...Object.keys(accountLinks).filter(id => accountLinks[id] === player.id)];
-  const slots = new Map(projected.map((match, i) => [
-    match.matchId, matches[i].players[match.players.findIndex(({ id }) => id === player.id)]?.id,
-  ]));
-  const rows = spatial.flatMap((match) => {
-    const originalId = slots.get(match.matchId);
-    return originalId && match.players[originalId] ? [match.players[originalId]] : [];
-  });
-  return { player, accountIds, heroes: heroHistory(matches, projected, player.id, metrics), maps: playerMaps(rows) };
 }
 
 export function accountStandings(matches, accountLinks) {

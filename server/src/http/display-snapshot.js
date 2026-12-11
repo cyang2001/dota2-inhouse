@@ -17,11 +17,14 @@ export async function displaySnapshot(request, env) {
   } catch (error) {
     return json(error instanceof RangeError ? 413 : 400, { error: 'Invalid display snapshot body' });
   }
-  if (!Number.isSafeInteger(input?.revision) || input.revision < 0 || !Array.isArray(input.data?.standings) ||
-      typeof input.data?.overview?.matches !== 'number' || !input.data?.wards || !input.data?.profiles) {
+  const data = input?.data;
+  const metrics = data?.profileMetrics;
+  const hasProfiles = data?.profiles || (metrics && typeof metrics === 'object' && !Array.isArray(metrics));
+  if (!Number.isSafeInteger(input?.revision) || input.revision < 0 || !Array.isArray(data?.standings) ||
+      typeof data?.overview?.matches !== 'number' || !data?.wards || !hasProfiles) {
     return json(400, { error: 'Invalid display snapshot structure' });
   }
-  return await publishDisplay(env.DB, input.revision, input.data)
+  return await publishDisplay(env.DB, input.revision, data)
     ? json(200, { revision: input.revision })
     : json(409, { error: 'Match data changed during snapshot generation' });
 }

@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { buildOverview, playerStandings } from '../src/services/analytics.js';
 import { wholeLeagueWards } from '../src/services/spatial.js';
-import { accountMatches, buildAccountProfile } from '../src/services/account-projection.js';
+import { accountMatches } from '../src/services/account-projection.js';
 
 function buildDisplay({ matches, spatial }, accountLinks, metrics, identityVersion) {
   const projected = accountMatches(matches, accountLinks);
@@ -14,15 +14,10 @@ function buildDisplay({ matches, spatial }, accountLinks, metrics, identityVersi
     return [patchKey(patch), { standings: playerStandings(rows), overview: buildOverview(rows), wards: wholeLeagueWards(mapRows(patch)) }];
   }));
   const standings = playerStandings(projected);
-  const buildProfiles = (matches, projected, spatial, rows) => Object.fromEntries(rows.map(player => [player.id,
-    buildAccountProfile({ matches, projected, spatial, player, accountLinks, metrics })]));
-  const profiles = buildProfiles(matches, projected, mapRows('7.41'), standings);
-  const profilesByPatch = Object.fromEntries(patches.map(patch => [patchKey(patch),
-    buildProfiles(patchMatches(matches, patch), patchMatches(projected, patch), mapRows(patch), byPatch[patchKey(patch)].standings)
-  ]));
+  const profileMetrics = Object.fromEntries(Object.entries(metrics).filter(([matchId]) => matchesById.has(matchId)));
   const byField = field => Object.fromEntries(Object.entries(byPatch).map(([key, value]) => [key, value[field]]));
-  return { identityVersion, accountLinks, standings, overview: buildOverview(projected), wards: byPatch.v741.wards, profiles,
-    standingsByPatch: byField('standings'), overviewByPatch: byField('overview'), wardsByPatch: byField('wards'), profilesByPatch };
+  return { identityVersion, accountLinks, standings, overview: buildOverview(projected), wards: byPatch.v741.wards, profileMetrics,
+    standingsByPatch: byField('standings'), overviewByPatch: byField('overview'), wardsByPatch: byField('wards') };
 }
 
 function localInputs(mode) {
@@ -41,7 +36,7 @@ const endpoint = new URL('/api/display-snapshot', uploadUrl);
 const hasLocalInputs = Boolean(process.env.DOTA_SNAPSHOT_INPUTS);
 const local = hasLocalInputs ? localInputs('accounts') : { links: {} };
 const identityVersion = hasLocalInputs
-  ? createHash('sha256').update('profiles-v3:' + JSON.stringify(local)).digest('hex') : null;
+  ? createHash('sha256').update('profiles-v4:' + JSON.stringify(local)).digest('hex') : 'profiles-v4';
 if (identityVersion) endpoint.searchParams.set('identity', identityVersion);
 const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
 const options = { headers, redirect: 'error', signal: AbortSignal.timeout(25000) };

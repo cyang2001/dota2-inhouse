@@ -49,3 +49,12 @@ export async function listWardEvents(db, matchId, patch) {
     .bind(practiceLobby, wardEventVersion, matchId ?? patch).all();
   return results.map(({ match_id, events }) => ({ matchId: match_id, events: JSON.parse(events) }));
 }
+
+export async function listProfileSpatial(db, slots) {
+  const { results } = await db.prepare(`SELECT json_extract(spatial.payload, '$.players.' || slot.value) AS player
+    FROM json_each(?) AS slot JOIN match_spatial AS spatial ON spatial.match_id = slot.key
+    WHERE spatial.version = (SELECT MAX(version) FROM match_spatial WHERE match_id = slot.key AND version <= ?)
+      AND json_type(spatial.payload, '$.players.' || slot.value) = 'object'`)
+    .bind(JSON.stringify(slots), wardEventVersion).all();
+  return results.map(({ player }) => JSON.parse(player));
+}
