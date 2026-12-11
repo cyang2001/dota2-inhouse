@@ -1,4 +1,5 @@
 import { element, heroes, heroLabel, matches, node, playerName, portrait, workbenchId } from './dom.js';
+import { reportDeleteAction } from './workbench-owner.js';
 import { loadAnalytics } from './analytics.js';
 import { showProfile } from './profile.js';
 import { mountWardMap } from './ward-map.js';
@@ -277,6 +278,8 @@ addEventListener('click', (event) => {
 });
 if (workbenchId) {
   for (const link of document.querySelectorAll('header a[href^="#"]')) link.setAttribute('href', '/' + link.getAttribute('href'));
+  const remove = reportDeleteAction(workbenchId, () => location.replace('/workbench'));
+  if (remove) element('match-back').after(remove);
 }
 route();
 addEventListener('hashchange', () => {

@@ -17,13 +17,15 @@
     progress{width:min(100%,520px);margin-top:12px;accent-color:var(--accent)}
     ul{list-style:none;padding:0;margin:0} li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:5px 16px;padding:8px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
     #status[role=status]{min-height:1.6em}
+    .report-delete-action{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px;margin-inline-start:12px;color:#ffb5b5}
+    .report-delete-action button{background:transparent;color:inherit;border:1px solid #99555b;padding:.15em .55em}
   </style>
 </head>
 <body>
   <header><a href="/">← 内战战绩</a></header>
   <main>
     <h1 id="page-title">录像分析台</h1>
-    <p id="page-description">报告对有网站访问权限的成员开放，解析完成后保留 7 天。</p>
+    <p id="page-description">报告对有网站访问权限的成员开放，解析完成后保留 7 天。可在上传时使用的浏览器删除自己的报告。</p>
     <section class="panel" aria-labelledby="upload-title">
       <h2 id="upload-title">上传录像</h2>
       <form id="upload">
@@ -36,6 +38,7 @@
     <section class="panel" id="report" aria-label="比赛报告" hidden></section>
     <section class="panel" aria-labelledby="list-title">
       <h2 id="list-title">共享报告</h2>
+      <div id="jobs-status" role="status"></div>
       <ul id="jobs"></ul>
     </section>
   </main>

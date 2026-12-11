@@ -121,6 +121,14 @@ export async function workbench(request, env, path) {
   if (!job) return json(404, { error: '报告已过期或不存在。' });
   if (!action && method === 'GET') return json(200, publicJob(job));
   if (!await sameSecret(request.headers.get('X-Upload-Token'), job.upload_token)) return json(403, { error: '上传凭据无效。' });
+  if (!action && method === 'DELETE') {
+    if (job.target !== 'workbench' || job.status !== 'complete') {
+      return json(409, { error: '只能删除已完成的分析台报告。' });
+    }
+    try { await clearFiles(env, job); } catch { return json(503, { error: '暂时无法清理录像，请稍后重试。' }); }
+    await db.prepare("DELETE FROM replay_jobs WHERE id = ? AND target = 'workbench' AND status = 'complete'").bind(id).run();
+    return new Response(null, { status: 204 });
+  }
   if (action === 'submit' && method === 'POST') {
     if (job.status !== 'uploading') return json(200, publicJob(job));
     for (let index = 0; index < partCount(job.bytes); index++) {
