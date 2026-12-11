@@ -51,12 +51,15 @@ function renderScore({ compact = false, latest = false } = {}) {
 const standingsData = JSON.parse(element('standings-data').textContent);
 element('header-count').textContent = `已收录 ${matches.length} 局`;
 const rankingPanel = element('ranking-panel');
+const homeMinimumGames = 20;
 let fullRanking;
 function renderRanking(full) {
-  const standings = Array.isArray(standingsData) ? standingsData : scope.value ? standingsData.byPatch[patchKey(scope.value)] : standingsData.all;
+  const standings = (Array.isArray(standingsData) ? standingsData
+    : scope.value ? standingsData.byPatch[patchKey(scope.value)] : standingsData.all) ?? [];
+  const eligible = full ? standings : standings.filter((row) => row.games >= homeMinimumGames);
   let previous;
   let rank = 0;
-  const ranked = standings.map((row, index) => {
+  const ranked = eligible.map((row, index) => {
     if (!previous || row.winRate !== previous.winRate || row.wins !== previous.wins) rank = index + 1;
     previous = row;
     return { ...row, rank };
@@ -65,10 +68,11 @@ function renderRanking(full) {
   const minimum = Number(element('player-minimum').value);
   const shown = full ? ranked.filter((row) => row.games >= minimum && row.name.toLocaleLowerCase().includes(query)) : ranked.slice(0, 6);
   if (full && element('player-sort').value === 'games') shown.sort((a,b) => b.games - a.games || a.rank - b.rank);
-  element('rank-count').textContent = `${full ? shown.length : standings.length} 位玩家`;
+  element('rank-count').textContent = full ? `${shown.length} 位玩家` : `≥ ${homeMinimumGames} 场 · ${eligible.length} 人`;
   element('rank-table').hidden = !shown.length;
   element('rank-empty').hidden = Boolean(shown.length);
-  element('rank-empty').textContent = standings.length ? '没有符合条件的玩家。' : '暂无已确认的私人房间战绩。';
+  element('rank-empty').textContent = !standings.length ? '暂无已确认的私人房间战绩。'
+    : full ? '没有符合条件的玩家。' : `当前范围内暂无打满 ${homeMinimumGames} 场的玩家。`;
   element('ranking').replaceChildren(...shown.map((row) => {
     const tr = node('tr');
     const rankCell = node('td', 'rank', row.rank);
