@@ -21,3 +21,18 @@ test('replay views localize upgrades, talents, purchases and inventory without c
   assert.equal(matchNames(null, '7.41').skill(5003), '技能 5003');
   assert.equal(current.item(null), '—');
 });
+
+test('teamfight effects use localized skills and preserve uncertain or unknown sources', () => {
+  const names = matchNames(catalog, '7.42');
+  assert.equal(names.control('modifier_monkey_king_boundless_strike_stun'), '擎天一击（眩晕）');
+  assert.equal(names.control('modifier_spiritbreaker_greater_bash_knockback'), '巨力重击（击退）');
+  assert.equal(names.control('modifier_shadow_demon_disruption'), '崩裂禁锢');
+  assert.equal(names.control('modifier_rattletrap_cog_push'), '能量齿轮（击退）');
+  assert.equal(names.control('modifier_puck_coil_break_stun'), '梦境缠绕（挣脱眩晕）');
+  assert.equal(names.control('modifier_batrider_flaming_lasso_damage'), '燃烧枷锁（伤害效果）');
+  assert.equal(names.control('modifier_eul_cyclone'), '吹风');
+  assert.equal(names.control('modifier_stunned'), '眩晕（技能未记录）');
+  assert.equal(names.control('modifier_bashed'), '重击（具体来源未记录）');
+  assert.equal(names.control('modifier_unmapped_effect'), 'unmapped_effect');
+  assert.equal(names.control(null), '—');
+});

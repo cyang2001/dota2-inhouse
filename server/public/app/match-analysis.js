@@ -93,8 +93,8 @@ function renderFights(root, fights, people, player, matchId, names) {
       controls.append(node('h3', '', '已记录的控制效果'));
       if (fight.controls?.length) {
         table(controls, ['时间', '施加者', '目标', '效果', '实际持续', '提前驱散'], fight.controls.map(event => {
-          const effect = event.effect.replace(/^modifier_/, '');
-          const label = effect === 'stunned' ? '眩晕（技能未记录）' : names.skill(effect);
+          const label = node('span', '', names.control(event.effect));
+          if (event.effect) label.title = event.effect;
           return [clock(event.seconds), identity(event.caster_id), identity(event.target_id), label,
             `${event.duration.toFixed(2)} 秒`, event.dispelled === true ? '是' : event.dispelled === false ? '否' : '—'];
         }));
@@ -406,7 +406,7 @@ export async function mountMatchAnalysis(match, params) {
         return response.json();
       }));
     }
-    const catalog = key === 'items' || key === 'abilities'
+    const catalog = ['items', 'abilities', 'fights'].includes(key)
       ? import('./match-name-catalog.js').then(module => module.default, () => null) : null;
     const [data, labels] = await Promise.all([requests.get(match.matchId), catalog]);
     if (requestId !== revision) return;

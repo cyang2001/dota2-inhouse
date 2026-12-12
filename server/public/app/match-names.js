@@ -1,3 +1,17 @@
+const genericControls = new Map([
+  ['stunned', '眩晕（技能未记录）'],
+  ['bashed', '重击（具体来源未记录）'],
+  ['eul_cyclone', '吹风'],
+]);
+
+const controlAliases = new Map([
+  ['monkey_king_boundless_strike_stun', ['monkey_king_boundless_strike', '眩晕']],
+  ['spiritbreaker_greater_bash_knockback', ['spirit_breaker_greater_bash', '击退']],
+  ['batrider_flaming_lasso_damage', ['batrider_flaming_lasso', '伤害效果']],
+  ['rattletrap_cog_push', ['rattletrap_power_cogs', '击退']],
+  ['puck_coil_break_stun', ['puck_dream_coil', '挣脱眩晕']],
+]);
+
 export function matchNames(catalog, patch) {
   const ids = catalog?.ids[patch] ?? {};
   const shared = catalog?.shared ?? {};
@@ -6,6 +20,15 @@ export function matchNames(catalog, patch) {
   const idKey = (code) => ids[code] ?? shared[code];
 
   return {
+    control(value) {
+      if (!value) return '—';
+      const effect = value.replace(/^modifier_/, '');
+      const generic = genericControls.get(effect);
+      if (generic) return generic;
+      const [skill, detail] = controlAliases.get(effect) ?? [effect];
+      const text = label(skill);
+      return text && detail ? `${text}（${detail}）` : text ?? effect;
+    },
     skill(value, hero) {
       if (value == null || value === '') return '—';
       const code = String(value);

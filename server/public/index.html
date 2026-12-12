@@ -86,11 +86,14 @@
     .fight-participants > summary { font-weight: 700; }
     .fight-team h3, .fight-controls h3 { margin: 14px 0 6px; font-size: 15px; }
     .fight-team h3 { color: var(--side); }
-    .fight-player { display: inline-flex; flex-direction: column; min-width: 110px; }
+    .fight-player { display: inline-flex; flex-direction: column; max-width: 100%; }
     .fight-player > small { line-height: 1.3; }
     .fight-team > .fight-player { margin: 4px 12px 4px 0; }
-    .fight-participants table { font-variant-numeric: tabular-nums; }
-    .fight-participants :is(td, th) { padding: 7px 10px; }
+    .fight-participants table { min-width: 680px; font-variant-numeric: tabular-nums; }
+    .fight-participants :is(td, th) { padding: 7px 10px; overflow-wrap: anywhere; }
+    .fight-team :is(td, th):first-child { width: 23%; }
+    .fight-controls :is(td, th):first-child { width: 68px; }
+    .fight-controls :is(td, th):nth-child(5) { white-space: nowrap; }
     main .player-link { color: #aac9f5; }
     nav.match-tabs { display: block; }
     nav.match-tabs.is-review { position: sticky; top: 66px; z-index: 15; background: var(--background); border-bottom: 1px solid var(--line); }
