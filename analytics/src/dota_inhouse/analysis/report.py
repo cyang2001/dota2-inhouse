@@ -3,9 +3,8 @@ from dataclasses import asdict, dataclass
 from importlib.metadata import version
 from math import isfinite
 
-import gem
-
 from ..config import SCHEMA_VERSION, TEAMFIGHT_MIN_DEATHS, TEAMFIGHT_MIN_PLAYERS
+from .fights import fight_reports
 from .player import Combat, Economy, Progression, combat, economy, progression, series
 
 
@@ -45,16 +44,8 @@ def match_report(replay, lobby):
     def seconds(tick):
         return match.game_clock.game_time_at(tick) if match.game_clock and tick is not None else None
 
-    fights = []
-    participation = Counter()
-    for fight in match.fights:
-        slots = [p.player_id for p in fight.players if p.player_id in player_ids and gem.is_active_fight_participant(p)]
-        if fight.deaths < TEAMFIGHT_MIN_DEATHS or len(slots) < TEAMFIGHT_MIN_PLAYERS:
-            continue
-        participants = [player_ids[slot] for slot in slots]
-        participation.update(participants)
-        fights.append({"start_seconds": seconds(fight.start_tick), "end_seconds": seconds(fight.end_tick),
-                       "deaths": fight.deaths, "winner": fight.winner, "players": participants})
+    fights = fight_reports(match, player_ids, heroes, sides, seconds)
+    participation = Counter(pid for fight in fights for pid in fight["players"])
 
     wards = []
     for ward in match.wards:

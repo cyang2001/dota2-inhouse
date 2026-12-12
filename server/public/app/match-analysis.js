@@ -46,6 +46,76 @@ function table(root, columns, rows) {
   root.append(wrap);
 }
 
+const fightNumber = new Intl.NumberFormat('zh-CN');
+const fightDelta = new Intl.NumberFormat('zh-CN', { signDisplay: 'exceptZero' });
+
+function renderFights(root, fights, people, player, matchId, names) {
+  if (!fights.length) root.append(node('p', 'panel-meta', '暂无符合条件的团战记录。'));
+  const identity = (id) => {
+    const person = people.get(id);
+    if (!person) return '—';
+    const label = node('span', 'fight-player');
+    const link = player(id);
+    if (link instanceof HTMLAnchorElement) link.href += `?fromMatch=${matchId}&fromView=fights`;
+    label.append(link, node('small', 'panel-meta', heroLabel(person)));
+    return label;
+  };
+  for (const [index, fight] of [...fights].sort((a, b) => (a.start_seconds ?? Infinity) - (b.start_seconds ?? Infinity)).entries()) {
+    const details = node('details', 'fight-participants');
+    details.open = index === 0;
+    const score = fight.kills ? `天辉 ${fight.kills.radiant} : ${fight.kills.dire} 夜魇` : `${fight.deaths} 次阵亡`;
+    details.append(node('summary', '', `${clock(fight.start_seconds)}–${clock(fight.end_seconds)} · ${score} · ${fight.players.length} 人参战`));
+    if (fight.player_stats) {
+      details.append(node('p', 'panel-meta', '伤害为英雄间伤害，治疗为给队友的治疗。金币是窗口内归属到玩家的日志变化，经验按团战前后快照估算。'));
+    }
+    for (const side of ['radiant', 'dire']) {
+      const ids = fight.players.filter(id => people.get(id)?.team === side);
+      if (!ids.length) continue;
+      const team = node('section', `fight-team ${side}`);
+      team.append(node('h3', '', sideName[side]));
+      if (fight.player_stats) {
+        table(team, ['玩家 / 英雄', '输出', '承伤', '治疗', '金币变化', '经验变化', '阵亡', '买活'], ids.map(id => {
+          const stats = fight.player_stats[id] ?? {};
+          const numbers = [stats.damage, stats.damage_taken, stats.healing];
+          return [identity(id), ...numbers.map(value => value == null ? null : fightNumber.format(value)),
+            ...[stats.gold_delta, stats.xp_delta].map(value => value == null ? null : fightDelta.format(value)),
+            stats.deaths, stats.buybacks];
+        }));
+      } else {
+        team.append(...ids.map(identity));
+      }
+      details.append(team);
+    }
+    if (!fight.player_stats) {
+      details.append(node('p', 'panel-meta', '这份历史报告目前仅有团战摘要。'));
+    } else {
+      const controls = node('section', 'fight-controls');
+      controls.append(node('h3', '', '已记录的控制效果'));
+      if (fight.controls?.length) {
+        table(controls, ['时间', '施加者', '目标', '效果', '实际持续', '提前驱散'], fight.controls.map(event => {
+          const effect = event.effect.replace(/^modifier_/, '');
+          const label = effect === 'stunned' ? '眩晕（技能未记录）' : names.skill(effect);
+          return [clock(event.seconds), identity(event.caster_id), identity(event.target_id), label,
+            `${event.duration.toFixed(2)} 秒`, event.dispelled === true ? '是' : event.dispelled === false ? '否' : '—'];
+        }));
+      } else {
+        controls.append(node('p', 'panel-meta', '这波团战没有可确认施加者、目标和实际持续时间的控制记录。'));
+      }
+      details.append(controls);
+      const casts = node('details', 'fight-casts');
+      const useList = (uses, label) => Object.entries(uses ?? {}).sort((a, b) => b[1] - a[1])
+        .map(([key, count]) => `${label(key)} ×${count}`).join('、');
+      casts.append(node('summary', '', '技能与物品使用次数'));
+      table(casts, ['玩家 / 英雄', '技能', '物品'], fight.players.map(id => {
+        const stats = fight.player_stats[id];
+        return [identity(id), useList(stats?.abilities, names.skill) || '—', useList(stats?.items, names.item) || '—'];
+      }));
+      details.append(casts);
+    }
+    root.append(details);
+  }
+}
+
 function select(root, name, options, render) {
   const label = node('label', 'analysis-filter', name);
   const input = node('select');
@@ -251,24 +321,7 @@ function render(root, key, match, data, names) {
       data.vision.map(e => [clock(e.placed_seconds), e.kind === 'observer' ? '假眼' : '真眼', sideName[e.team],
         player(e.placer_id), clock(e.killed_seconds), player(e.killed_by_id)]));
   } else if (key === 'fights') {
-    if (!data.fights.length) root.append(node('p', 'panel-meta', '暂无符合条件的团战记录。'));
-    for (const fight of [...data.fights].sort((a, b) => (a.start_seconds ?? Infinity) - (b.start_seconds ?? Infinity))) {
-      const details = node('details', 'fight-participants');
-      details.append(node('summary', '', `${clock(fight.start_seconds)}–${clock(fight.end_seconds)} · ${fight.deaths} 人阵亡 · ${sideName[fight.winner] ?? '胜负未确认'} · ${fight.players.length} 位参战者`));
-      for (const side of ['radiant', 'dire']) {
-        const team = node('div');
-        team.append(node('strong', side, sideName[side]));
-        for (const id of fight.players) {
-          if (people.get(id)?.team !== side) continue;
-          const link = player(id);
-          if (link instanceof HTMLAnchorElement) link.href += `?fromMatch=${match.matchId}&fromView=fights`;
-          link.append(document.createTextNode(` · ${heroLabel(people.get(id))}`));
-          team.append(link);
-        }
-        details.append(team);
-      }
-      root.append(details);
-    }
+    renderFights(root, data.fights, people, player, match.matchId, names);
   } else if (key === 'positions') {
     choosePlayer((body, row) => positionMap(body, row.positions, recordedPatch(match)));
   } else if (key === 'timeline') {
