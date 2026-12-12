@@ -32,13 +32,26 @@ export async function uploadMatchAnalysis(request, env, matchId) {
 }
 
 export async function storeMatchAnalysis(db, matchId, data, overwrite = true) {
+  // Repeat submissions can fill in fight details while local imports refresh the rest of the report.
+  const detailedFights = (payload) => `EXISTS (
+    SELECT 1 FROM json_each(${payload}, '$.fights') WHERE json_type(value, '$.player_stats') = 'object'
+  )`;
+  const incoming = detailedFights('excluded.payload');
+  const stored = detailedFights('match_analysis.payload');
   const result = await db.prepare(`INSERT INTO match_analysis (match_id, payload)
     SELECT verified.match_id, ?1 FROM (${verifiedMatches}) AS verified
     WHERE verified.match_id = ?3 AND NOT EXISTS (
       SELECT 1 FROM json_each(verified.summary, '$.players') AS roster
       WHERE json_type(?1, '$.players.' || json_extract(roster.value, '$.id')) IS NOT 'object'
     )
-    ON CONFLICT(match_id) DO UPDATE SET payload = CASE WHEN ?4 THEN excluded.payload ELSE match_analysis.payload END
+    ON CONFLICT(match_id) DO UPDATE SET payload = CASE
+      WHEN ?4 AND ${stored} AND NOT ${incoming}
+        THEN json_set(excluded.payload, '$.fights', json_extract(match_analysis.payload, '$.fights'))
+      WHEN ?4 THEN excluded.payload
+      WHEN ${incoming} AND NOT ${stored}
+        THEN json_set(match_analysis.payload, '$.fights', json_extract(excluded.payload, '$.fights'))
+      ELSE match_analysis.payload
+    END
     RETURNING match_id`).bind(JSON.stringify(data), practiceLobby, matchId, Number(overwrite)).all();
   return result.results.length > 0;
 }
